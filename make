@@ -100,7 +100,7 @@ pkg() {
 
 main() {
     rm -rf docs && mkdir -p docs
-    url=https://github.com/kisslinux/repo
+    url=https://github.com/Asterlinux.com
 
     [ -z "$KISS_REPO" ] || pkg
 
