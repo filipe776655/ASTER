@@ -5,9 +5,14 @@ This guide details how to install KISS by utilizing the live CD/USB of another
 Linux distribution. Your choice should contain partition and filesystem tools
 as well as tar and xz.
 
+but the officially supported distros are the same that yocto support so you can check·
+https://docs.yoctoproject.org/ref-manual/system-requirements.html#supported-linux-distributions
+
+but i do recommend debian, so to donwload debian go to https://www.debian.org/distrib/
+
 +------------------------------------------------------------------------------+
 |                                                                              |
-| Achtung!                                                                     |
+|                                                                              |
 |                                                                              |
 | To begin, boot the chosen live environment, login as root, connect to the    |
 | internet and setup your disks, partitions and filesystems. The disks should  |
