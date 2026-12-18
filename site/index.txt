@@ -5,10 +5,10 @@
 |                                                                              |
 |                                                                              |
 |                                                                              |
-|           ASTER-linux                                                        |
+|          ASTER-linux                                                         |
 |                                                                              |
-|          A Linux(R) meta-distribution for the x86_64 architecture            |
-|          On the mission to comprove that desktop distros can be light ones   |
+|          A Linux meta-distribution for the amd64 architecture                |
+|          On the mission to prove that desktop distros can be light ones      |
 |                                                                              |
 |                                                                              |
 |                                                                     ____     |
@@ -25,8 +25,8 @@
 
 * Overview ............................................................... [001]
 * Software Distribution Model ............................................ [002]
-* The-Official Repositories .............................................. [003]
-* Package System ......................................................... [004]
+* Philosophy & Design .................................................... [003]
+* Package Format ......................................................... [004]
 * Package Manager ........................................................ [005]
 * Further Reading ........................................................ [006]
 
@@ -34,133 +34,87 @@
 [001] Overview
 ________________________________________________________________________________
 
-Kiss Linux™ is a meta-distribution for the x86_64 architecture with a focus on
-simplicity, sustainability and user freedom. The project was created by
-Dylan Araps who also acts as its sole developer and BDFL.
+Aster Linux is an independent, source-based Linux distribution for amd64
+built around musl, LLVM/Clang, BusyBox and a POSIX shell package
+manager (apm).
 
-The distribution is designed to be maintainable by a single person and to this
-end has no infrastructure, backend or monetary running costs. Further, all
-installations of KISS contain everything needed to continue its development.
 
-The user is provided with three things.
+The project focuses on extreme simplicity, transparency and full user control
+over the base system:
 
-1. The Official Repositories - An extensible base including a fully X11-less
-   Wayland environment, modern web browser, media player and everything needed
-   for this system to rebuild (and update) itself (in under 120 packages).
+1. LLVM/Clang Toolchain - Built around Clang, LLD and libc++ rather than the
+   traditional GNU/GCC stack, paired with <a href="https://www.etalabs.net/compare_libcs.html">musl libc</a>
 
-2. The Package Management System - A pleasant to work with and concise
-   package format powered by a small, portable and self-contained package
-   manager (written in POSIX shell).
-
-3. The Freedom To Go It Alone - Users can choose to maintain their system
-   themselves thus freeing them from all external influence. The system then
-   belongs to the user and they become totally self-reliant.
-
+2. BusyBox-First Userland - A static BusyBox binary provides init,and
+   standard Unix utilities. Standalone packages are only used where BusyBox is
+   insufficient (such as bash, GNU patch, wget with OpenSSL and xz).
 
 [002] Software Distribution Model
 ________________________________________________________________________________
 
-The distribution is "rolling release" [1] (install once, update perpetually)
-with the compilation process taking place on the user's machine. Updates to the
-distribution merely contain instructions for how each package is built.
+Aster Linux follows a source-based model where packages are compiled locally on
+the user's machine from recipes.
 
-This model gives the user control over the compilation process while also
-removing the need for the distribution to have the necessary infrastructure
-to churn out and distribute binaries on a daily basis.
+The initial Stage 3 tarball is reproducibly generated using a dedicated Yocto
+Project layer (meta-aster), guaranteeing a clean, updated LLVM/Clang + musl
+bootstrap tarball.
 
+Once inside the chroot, the user uses apm to compile, track and take ownership
+of the entire system—including musl, BusyBox, the Linux kernel, and the Limine bootloader.
 
-[003] The Official Repositories
+The distribution explicitly avoids systemd and glibc.
+
+[003] Philosophy & Design
 ________________________________________________________________________________
 
-The problem with monolithic repositories is that they have no clear end. They
-have infinite growth possibility, very broad scope and rely on volunteer effort
-to keep everything fresh. They become harder to maintain over time and unless
-their growth is checked, will eventually become unsustainable.
 
-Kiss Linux's repositories are instead designed to be small and understandable.
-Instead of attempting to package the world they act as an extensible base which
-users can build upon to suit their needs.
+Aster Linux is built with a clear goal: to be a minimal DESKTOP distribution
+using LLVM/Clang as it compiler. Instead of maintaining unnecessary
+complexity, every part of the system is designed around practicality and rapid
+iteration.
 
-To best illustrate, here is the entire thing (121 components) (24/09/2021).
+* Single-File Recipes - Splitting a package across multiple files only creates
+  friction. Constantly switching files just to edit a single package slows
+  down maintenance and forces redundant metadata. In Aster, the filename
+  itself defines the package name, and everything lives in one file.
 
-baseinit baselayout binutils bison bkeymaps busybox curl flex gcc git grub kiss
-linux-headers m4 make musl openssl pigz xz zlib adwaita-icon-theme alsa-lib
-alsa-utils atk bzip2 cairo cbindgen ccache clang cmake dhcpcd dosfstools
-e2fsprogs efibootmgr efivar eiwd expat ffmpeg firefox firefox-privacy
-fontconfig freetype-harfbuzz gdk-pixbuf glib gnugrep gnupg1 gtk+3
-hicolor-icon-theme intel-vaapi-driver json-c kirc lame libass libelf libffi
-libjpeg-turbo libogg libpng libtheora libudev-zero libva libva-utils libvorbis
-libvpx libwebp llvm man-pages mandoc mdevd mesa meson mold mpv mutt nasm ncurses
-nodejs opendoas openresolv openssh opus pango pcre perl pkgconf python rust
-samurai scdoc sqlite ssu strace ttf-croscore tzdata util-linux vim
-wpa_supplicant x264 x265 xvidcore zstd foot foot-pgo grim libdrm libinput
-libpciaccess libseat libxkbcommon pixman slurp sway sway-no-seat sway-tiny
-wayland wayland-protocols wbg wl-clipboard wlroots wlsunset xkeyboard-config
+* Frictionless Packaging - Making recipes fast and easy to write is essential
+  for the long-term maintainability of the distribution and the rapid growth
+  of the repository. Less boilerplate means a faster-moving distro.
 
-The distribution explicitly excludes logind, udev, dbus, systemd, polkit,
-pulseaudio, electron and all desktop environments. This software is either
-with lock-in, too complex or otherwise out of scope.
+* Minimal Abstractions, Zero Overengineering - Overengineering a package manager
+  is counterproductive: every extra feature adds more code inside the tool
+  that you have to debug and maintain forever. At the same time, zero
+  abstraction forces repetitive work. Aster strikes a practical balance,
+  keeping the package manager lean while providing minimal abstractions (for
+  make and cmake) to keep writing new recipes fast and straightforward.
 
-Further reading: @/wiki
-
-
-[004] Package System
+[004] Package Format
 ________________________________________________________________________________
 
-The system is based around directories and files. A repository (directory)
-contains packages (directories) which contain information (files). Repositories
-can be stored anywhere and their use is determined by a search path.
-
-As software is compiled locally, there is no line drawn between the "frontend"
-and "backend", they are one and the same. Learning the package management
-system also teaches you how to develop the distribution.
-
-* repository/
-    * package-a/
-        * build
-        * checksums
-        * depends
-        * sources
-        * version
-    * package-b/
-        * build
-        * checksums
-        * patches/
-            * 0001-fix-segfault.patch
-            * 0002-no-x11.patch
-        * sources
-        * version
-
-Each file serves a specific purpose and files can be omitted when the package
-has no use for them. Files can be symbolically linked between packages to
-deduplicate otherwise identical information.
-
-Further reading: @/wiki/package-system
-
+Instead of splitting package metadata like crux linux or source mage linux
+each package in the repo is defined by a single declarative recipe
+(<pkg>.apm) alongside any optional local patches or configs.
 
 [005] Package Manager
 ________________________________________________________________________________
 
-The package manager (also named 'kiss') is a tiny, self-contained and POSIX
-compliant shell script written with portability in mind. It should run in all
-environments with a POSIX shell and core utilities.
+apm is a small, self-contained package manager written in pure POSIX shell
+(/bin/sh) with low deps. (basically needs wget sha256sum tar and a shell).
 
-There is no configuration file and no weird arguments to memorize. Interaction
-is done via "actions" with each action taking a list of packages to operate on.
-Each action also has a single letter alias (build == b).
+Features include SHA256 verification before extraction, isolated staging
+($PKG_DEST), atomic two-pass file installation (regular files first, symlinks
+second via temporary rename), Ctrl+C signal traps that wipe partial builds,
+and recursive dependency resolution with circular-dependency detection.
 
-* kiss [a|b|c|d|i|l|r|s|u|U|v] [pkg]...
-* alternatives   List and swap alternatives
-* build          Build packages
-* checksum       Generate checksums
-* download       Download sources
-* install        Install packages
-* list           List installed packages
-* remove         Remove packages
-* search         Search for packages
-* update         Update the system and repositories
-* Upgrade        Upgrade the system
-* version        Package manager version
+Usage: apm <pkg> [option]
+
+* apm <pkg> -i   Download, compile and install
+* apm <pkg> -r   remove package
+* apm -l         List installed packages
+* apm -s         List repository recipes
+* apm -v         Show apm version
+* apm -h         Show help
 
 Further reading: @/wiki/package-manager
 
@@ -168,9 +122,6 @@ Further reading: @/wiki/package-manager
 [006] Further Reading
 ________________________________________________________________________________
 
-- @/answers               - Answers to the most common questions.
-- @/wiki                  - General distribution documentation.
-- @/wiki/package-system   - The package management system in detail.
-- @/wiki/package-manager  - The package manager's documentation.
-- @/wiki/website          - About the website itself.
-- @/contact               - Get in touch with Kiss Linux.
+- @/install               - Step-by-step Stage 3 & chroot installation guide.
+- @/wiki/package-system   - The .apm recipe specification in detail.
+- @/wiki/package-manager  - Internals of apm and dependency handling.
