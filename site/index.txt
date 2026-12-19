@@ -82,7 +82,7 @@ packaging things.
   for the long-term maintainability of the distribution and the rapid growth
   of the repository. Less boilerplate means a faster-moving distro.
 
-* Minimal Abstractions, Zero Overengineering - Overengineering a package manager
+* Minimal Abstractions - Zero Overengineering - Overengineering a package manager
   is counterproductive: every extra feature adds more code inside the tool
   that you have to debug and maintain forever. At the same time, zero
   abstraction forces repetitive work. Aster strikes a practical balance,
