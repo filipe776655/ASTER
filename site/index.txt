@@ -70,8 +70,8 @@ ________________________________________________________________________________
 
 Aster Linux is built with a clear goal: to be a minimal DESKTOP distribution
 using LLVM/Clang as it compiler. Instead of maintaining unnecessary
-complexity, every part of the system is designed around practicality and rapid
-iteration.
+complexity, every part of the system is designed around practicality for
+packaging things.
 
 * Single-File Recipes - Splitting a package across multiple files only creates
   friction. Constantly switching files just to edit a single package slows
