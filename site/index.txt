@@ -94,7 +94,7 @@ ________________________________________________________________________________
 
 Instead of splitting package metadata like crux linux or source mage linux
 each package in the repo is defined by a single declarative recipe
-(<pkg>.apm) alongside any optional local patches or configs.
+("pkg".apm) alongside any optional local patches or configs.
 
 [005] Package Manager
 ________________________________________________________________________________
@@ -107,10 +107,10 @@ Features include SHA256 verification before extraction, isolated staging
 second via temporary rename), Ctrl+C signal traps that wipe partial builds,
 and recursive dependency resolution with circular-dependency detection.
 
-Usage: apm <pkg> [option]
+Usage: apm "pkg" [option]
 
-* apm <pkg> -i   Download, compile and install
-* apm <pkg> -r   remove package
+* apm "pkg" -i   Download, compile and install
+* apm "pkg" -r   remove package
 * apm -l         List installed packages
 * apm -s         List repository recipes
 * apm -v         Show apm version
