@@ -17,7 +17,7 @@ Distribution               System                      Universe
 
  @/package-system           @/service-management        @/repositories
  @/package-manager          @/device-management
- @/KISS_PATH                @/hostname
+ @/packing-rules            @/hostname
  @/website                  @/manual-pages
  @/testimonials             @/console-keymap
  @/screenshots
