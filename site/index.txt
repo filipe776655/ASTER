@@ -34,10 +34,8 @@
 [001] Overview
 ________________________________________________________________________________
 
-Aster Linux is an independent, source-based Linux distribution for amd64
-built around musl, LLVM/Clang, BusyBox and a POSIX shell package
-manager (apm).
-
+Aster Linux is an Bleeding-edge, source-based Linux distribution for amd64
+built around musl, LLVM/Clang, BusyBox and a POSIX package manager (apm).
 
 The project focuses on extreme simplicity, transparency and full user control
 over the base system:
