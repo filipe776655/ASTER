@@ -1,85 +1,102 @@
 Answers
 ________________________________________________________________________________
 
-This page aims to answer the most common questions asked about Kiss Linux. If
-your question is not listed here, an equivalent answer may exist within the
-distribution's documentation. If no answer is found, get in touch @/contact
+This page aims to answer the most common questions asked about Aster Linux.
 
 
-[000] Index
+* Why LLVM/Clang instead of GCC? ....................................... [001]
+* Why musl instead of glibc? ........................................... [002]
+* Why is there no official Live ISO? ................................... [003]
+* Why use Yocto for the Stage 3 bootstrap? ............................. [004]
+* Why BusyBox instead of GNU coreutils and systemd? .................... [005]
+* Why single-file .apm recipes? ........................................ [006]
+* Why keep apm minimal instead of adding a variety of features? ........ [007]
+* What about glibc binaries, Steam or proprietary software? ............ [008]
+
+
+[001] Why LLVM/Clang instead of GCC?
 ________________________________________________________________________________
 
-* Distribution ........................................................... [001]
-  * What Does "KISS" Mean? ............................................... [002]
-
-* Software ............................................................... [003]
-  * Why Is SOFTWARE Not Packaged? ........................................ [004]
-  * Can The Distribution Package SOFTWARE For Me? ........................ [005]
-  * Does DRM Work In Web Browsers? ....................................... [006]
-
-* Website ................................................................ [007]
-  * Where Is Dark Mode? .................................................. [008]
-  * What Font Does This Website Use? ..................................... [009]
+One of the core goals of Aster Linux is to build a minimal desktop distribution
+around LLVM/Clang as the default compiler toolchain (with LLD and libc++).
+Modern LLVM/Clang compiles C, C++ and even the Linux kernel cleanly, links
+fast with lld and provides a clean, unified toolchain without relying on the
+traditional GNU stack.
+But i do think that LLVM/Clang SUCKS, because its a pain to compile it.
+wohever the alternatives sucks even MORE.
 
 
-[001] Distribution
+[002] Why musl instead of glibc?
 ________________________________________________________________________________
 
+BECAUSE GLIBC SUCKS.
+GLIBC takes more time to compile
+and its slower than musl
+and more bloated than musl.
 
---[002] What Does "KISS" Mean? -------------------------------------------------
-
-  KISS is an acronym for "Keep it simple stupid" (notice _no_ comma).
-
-  Stupid does not refer to the user. To quote Wikipedia:
-
-  > The principle is best exemplified by the story of Johnson handing a team of
-    design engineers a handful of tools, with the challenge that the jet
-    aircraft they were designing must be repairable by an average mechanic in
-    the field under combat conditions with only these tools.
-
-  > Hence, the "stupid" refers to the relationship between the way things break
-    and the sophistication available to repair them.
-
-
-[003] Software
+[003] Why is there no official Live ISO?
 ________________________________________________________________________________
 
-
---[004] Why Is SOFTWARE Not Packaged -------------------------------------------
-
-  The distribution provides users with an extensible base (including a modern
-  web browser and media player). Any software that goes beyond this goal is not
-  provided. It is expected that users build upon and extend this base (making
-  any changes necessary to suit their needs).
+Shipping a pre-built Live Desktop ISO already implies imposing defaults—a
+display server, a desktop environment etc while you install ASTER linux.
+Aster Linux refuses to force those defaults on you. Instead, you bootstrap
+from ALMOST any Linux host live environment you already prefer.
+BUT I DO RECOMMEND DEBIAN.
 
 
---[005] Can The Distribution Package SOFTWARE For Me? --------------------------
-
-  Feel free to suggest software for inclusion in the official repositories.
-  Depending on the software and its role in the system, the distribution may
-  pick it up as an official package.
-
-
---[006] Does DRM Work In Web Browsers? -----------------------------------------
-
-  No. The proprietary DRM is incompatible with the distribution's choice of C
-  library (musl) and will not run. Nothing can be done to fix this as the DRM
-  is not open source.
-
-
-[007] Website
+[004] Why use Yocto for the Stage 3 bootstrap?
 ________________________________________________________________________________
 
-
---[008] Where Is Dark Mode? ----------------------------------------------------
-
-  This website supports dark mode via 'prefers-color-scheme'.
-
-  https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme
-
-
---[009] What Font Does This Website Use? ---------------------------------------
-
-  This website uses your browser's default monospace font.
+Hand-written cross-compilation scripts tend to rot quickly, making it painful
+to produce an updated toolchain years later. Using a small, reproducible Yocto
+layer (meta-aster) acts purely as a factory for the initial Stage 3
+tar ball. And once extracted, Aster Linux is completely independent from Yocto and
+self-hosts through apm.
 
 
+[005] Why BusyBox instead of GNU coreutils and systemd?
+________________________________________________________________________________
+
+Every utility BusyBox handles cleanly is one less package to maintain. A
+single static BusyBox binary provides init, mdev and standard Unix tools in a
+small footprint. Standalone tools are only packaged where BusyBox genuinely
+falls short for real-world builds (such as bash, GNU patch, wget with OpenSSL
+and xz).
+
+systemd, PAM and heavy background daemons are intentionally left out of the
+base system.
+
+
+[006] Why single-file .apm recipes?
+________________________________________________________________________________
+
+Splitting a single package across five or six separate files creates needless
+friction. Constantly switching files just to edit or debug one package slows
+down maintenance and forces extra metadata. In Aster, the filename itself
+(.apm) defines the package name, and everything lives in one file.
+
+Making recipes quick and pleasant to write is essential for keeping the
+repository healthy and growing fast.
+
+
+[007] Why keep apm minimal instead of adding a variety of features?
+________________________________________________________________________________
+
+Overengineering a package manager is counterproductive: the more complexity you
+stuff into the package manager, the more time you spend maintaining it self.
+itself instead of the distribution.
+
+At the same time, zero abstraction creates repetitive boilerplate across every
+recipe. apm aims for the sweet spot staying small in pure POSIX shell while
+providing minimal abstractions (make, cmake and a tag system) so recipes 
+stay short and fast to write.
+
+
+[008] What about glibc binaries, Steam or proprietary software?
+________________________________________________________________________________
+
+Because Aster Linux uses musl libc and LLVM's libc++, pre-compiled binaries
+linked against glibc will not run natively on the host without a compatibility
+layer or container (such as Flatpak). Aster Linux prioritizes clean,
+source-built software over binary compatibility with proprietary SHIT.
+WARNING, at this moment ASTER linux still does not have flatpak in its repo.
