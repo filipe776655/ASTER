@@ -17,7 +17,6 @@ Distribution               System                      Universe
 
  @/package-system           @/service-management        @/repositories
  @/package-manager          @/device-management
- @/packing-rules            @/hostname
- @/website                  @/manual-pages
- @/testimonials             @/console-keymap
- @/screenshots
+ @/packing                  @/hostname
+ @/website                  @/console-keymap
+ @/man-pages
