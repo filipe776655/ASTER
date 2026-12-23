@@ -1,0 +1,43 @@
+Manual Pages & Offline Docs
+________________________________________________________________________________
+
+A man page (short for manual page) is a form of software documentation usually
+found on a Unix or Unix-like operating system but Aster Linux
+intentionally strips all manual pages, GNU info files, gtk-doc
+references and offline documentation from packages.
+
+
+* Why No Man Pages? .................................................... [001]
+* How apm Handles Documentation .......................................... [002]
+
+
+[001] Why No Man Pages?
+________________________________________________________________________________
+
+Traditional distributions ship thousands of offline manual files across every
+package and force maintainers to package, patch and maintain extra viewing
+tools such as mandoc, groff and man-pages.
+
+In Aster Linux, offline manuals are considered bloat:
+
+* Build Friction - Many upstream packages depend on heavy build-time tools
+  (texinfo/makeinfo, pod2man, gtk-doc) solely to generate documentation.
+* Maintenance Overhead - Packaging and keeping mandoc and man-pages updated
+  adds maintenance work with little value on a modern desktop system.
+* Better Alternatives - Quick flag references belong in --help, while full
+  documentation belongs on the web and in upstream project docs.
+
+
+[002] How apm Handles Documentation
+________________________________________________________________________________
+
+During commit_install, apm automatically removes documentation directories
+from the staging root ($PKG_DEST) before generating the package manifest:
+
+    /usr/share/man       /usr/man       /usr/local/share/man
+    /usr/share/doc       /usr/doc       /usr/local/share/doc
+    /usr/share/info      /usr/info      /usr/local/share/info
+    /usr/share/gtk-doc   /usr/share/help
+
+Recipes do not need per-package workarounds just to stop documentation from
+entering the filesystem apm guarantees a system clean from docs.
