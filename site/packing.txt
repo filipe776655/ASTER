@@ -1,0 +1,364 @@
+Packaging & Internals
+________________________________________________________________________________
+
+This page documents the complete internal behavior of apm (Aster Package
+Manager) and all conventions required to write recipes for Aster Linux.
+
+
+* Repo & Workspace Layout ................................................ [001]
+* Package Naming & Directory Rules ....................................... [002]
+* Complete .apm Tag Reference ............................................ [003]
+* Parser Rules & Single-Line Requirement ................................. [004]
+* Build Modes & Argument Routing ([Z]) ................................... [005]
+* Compiler Environment & Toolchain Variables ............................. [006]
+* Dependency Resolution Internals ........................................ [007]
+* Staging, Manifest & Atomic Installation ................................ [008]
+* Removal, Traps & Installed Database .................................... [009]
+* Aster Packaging Conventions & Pitfalls ................................. [010]
+* Packing rules .......................................................... [011]
+
+
+[001] Repo & Workspace Layout
+________________________________________________________________________________
+
+apm operates strictly on plain directories and files without any binary
+database:
+
+* /var/aster/repo/"pkg"/       System recipe directory.
+* ./"pkg"/                     Local fallback directory for testing recipes.
+* /var/aster/apm/"pkg"/comp/   Build directory ($BUILD_DIR), source extraction.
+* /var/aster/apm/"pkg"/pkg/    Staging root ($PKG_DEST) before touching /.
+* /var/aster/installed/"pkg"/  Installed package metadata ($DB_DIR).
+* /tmp/.apm-*-"pid"            Temporary internal lists cleaned on exit/trap.
+
+When resolving a recipe during apm "pkg" -i, apm checks /var/aster/repo/"pkg"/
+first and falls back to ./"pkg"/ in the current working directory.
+
+
+[002] Package Naming & Directory Rules
+________________________________________________________________________________
+
+Every package must live inside its own directory whose name matches the .apm
+filename:
+
+* /var/aster/repo/
+    * zlib/
+        * zlib.apm
+    * busybox/
+        * busybox.apm
+        * BUSYBOX_CONF
+    * bash/
+        * bash.apm
+        * bash-noinfo.alpine.patch
+        * bash53-001.gnu.patch
+
+Rules:
+
+1. Don't use slashes (/) in package names (use llvm-clang, never llvm/clang).
+2. Auxiliary files (patches, kernel configs, BusyBox configs, helper scripts)
+   belong in the same package directory. During hooks and build commands, this
+   absolute path is exposed as $RECIPE_DIR.
+
+
+[003] Complete .apm Tag Reference
+________________________________________________________________________________
+
+Mandatory tags (missing any of these aborts before network access):
+
+* [V]  Package version string. Compared against /var/aster/installed/"pkg"/version
+       to block redundant reinstalls and detect upgrades.
+* [D]  Direct download URL. Always fetched exclusively using wget into the
+       build workspace. Prefer official release tarballs over raw git tag
+       snapshots when avoiding autoconf/automake dependencies.
+* [H]  Expected SHA256 checksum. Computed via sha256sum immediately after
+       download; mismatches delete the downloaded archive and abort.
+* [Z]  Build and stage instruction (see [005]).
+
+Optional tags:
+
+* [P]             Local patch filename inside $RECIPE_DIR. May appear multiple
+                  times; patches are applied sequentially after extraction.
+                  apm attempts -p1 first and automatically falls back to -p0.
+* [PRE_INSTALL]   Shell command evaluated inside $BUILD_DIR after patches are
+                  applied and right before compilation ([Z]).
+* [POST_INSTALL]  Shell command evaluated inside $BUILD_DIR after commit_install
+                  has atomically installed the package to /.
+* [run]           Runtime dependencies (comma and/or space separated).
+* [build]         Build-time only dependencies (comma and/or space separated).
+
+
+[004] Parser Rules & Single-Line Requirement
+________________________________________________________________________________
+
+apm parses recipes using POSIX grep and sed line-by-line:
+
+1. [Z], [PRE_INSTALL] and [POST_INSTALL] MUST be written on a single line.
+   Do not split them across multiple lines with trailing backslashes (\); grep
+   will only capture the first line and ignore the rest.
+   tip, if you need multiple commands use &&, example: command 1 && command 2.
+2. [V], [D], [H] and [P] strip all whitespace automatically.
+3. Multiple [P], [run] and [build] lines are allowed in the same recipe.
+4. Hooks ([PRE_INSTALL], [POST_INSTALL]) and custom [Z] commands run via eval
+   in the same subshell, meaning exported variables in [PRE_INSTALL] persist
+   into [Z].
+
+
+[005] Build Modes & Argument Routing ([Z])
+________________________________________________________________________________
+
+Before executing [Z], apm enters $BUILD_DIR (after tar --strip-components=1)
+and exports PKG_DEST="/var/aster/apm/$PKG/pkg". [Z] is routed into three modes:
+
+1. [Z] cmake
+   Invokes CMake with -DCMAKE_INSTALL_PREFIX=/usr, -DCMAKE_C_COMPILER="$CC",
+   -DCMAKE_CXX_COMPILER="$CXX", -DCMAKE_BUILD_TYPE=Release, builds in parallel
+   with -j$(nproc) and installs with DESTDIR="$PKG_DEST".
+   Note: If custom CMake flags are required (e.g. -DBUILD_TESTING=OFF or
+   -DCMAKE_INSTALL_LIBDIR=lib), write the full cmake command chain with && so
+   it routes to Mode 3.
+
+2. [Z] make   OR   [Z] make "args"  (without && in the line)
+   Invokes build_make, splitting arguments automatically:
+   * Flags starting with -- (and non-assignment arguments) are passed to
+     ./configure --prefix=/usr "args" (if ./configure exists).
+   * Assignments containing = (such as NO_RUST=1, NO_TCLTK=1, NO_GETTEXT=1)
+     are forwarded directly to make during both build and install.
+   * Supports Makefile, makefile and GNUmakefile.
+   * Installs using both DESTDIR="$PKG_DEST" and CONFIG_PREFIX="$PKG_DEST".
+
+3. Custom shell command (any line containing && or other commands)
+   Evaluated directly via eval "$BUILD_COMMAND" inside $BUILD_DIR.
+   IMPORTANT: Custom [Z] commands MUST install all deliverables into $PKG_DEST.
+   If $PKG_DEST is empty when commit_install runs, installation aborts.
+
+
+[006] Compiler Environment & Toolchain Variables
+________________________________________________________________________________
+
+Before running apply_patches, [PRE_INSTALL] and [Z], setup_build_env() exports:
+
+* CC=clang
+* CXX=clang++
+* LDFLAGS="-fuse-ld=lld"
+* CXXFLAGS="$CFLAGS"
+
+Note: Makefiles that hardcode CC=gcc or HOSTCC=gcc (such as BusyBox or the
+Linux kernel) ignore environment variables unless passed as make arguments
+(e.g. make LLVM=1 or make CC=clang HOSTCC=clang).
+
+For C++, Clang uses libc++ by default via /usr/bin/clang++.cfg (-stdlib=libc++)
+and /usr/bin/clang.cfg (--target=x86_64-unknown-linux-musl).
+
+
+[007] Dependency Resolution Internals
+________________________________________________________________________________
+
+Dependency resolution runs recursively before any downloads start:
+
+1. For the requested root package, apm checks /var/aster/installed/"pkg"/version.
+   If the exact same version is already installed, apm aborts immediately.
+2. resolve_deps() walks both [run] and [build] dependencies depth-first using
+   positional parameters ($1, $2) for POSIX-safe recursion without local state
+   corruption.
+3. Any dependency already present in /var/aster/installed/ is skipped.
+4. Circular dependencies (A -> B -> A) are detected via the ancestor stack and
+   abort immediately.
+5. The user is prompted once with the full ordered queue ($ORDERED_DEPS).
+6. Each package in the queue is built inside an isolated subshell:
+   ( install_single "$item" ) || exit 1
+   This guarantees that variables, working directories, exports and signal
+   traps never leak between dependencies.
+
+
+[008] Staging, Manifest & Atomic Installation
+________________________________________________________________________________
+
+No package is permitted to write directly into / during build.
+
+1. All build targets install into $PKG_DEST (/var/aster/apm/"pkg"/pkg).
+2. commit_install() enters $PKG_DEST, generates /var/aster/installed/"pkg"/manifest
+   via find . -type f -o -type l, and aborts if the manifest is empty.
+3. safe_install() commits $PKG_DEST to / in strict order:
+   * Pass 1: Create all directories (-type d).
+   * Pass 2: Install all regular files (-type f).
+   * Pass 3: Install all symbolic links (-type l).
+
+Files are copied to a hidden temporary name alongside the target path
+("dir"/.apm-tmp-"pid"-"file") and swapped using atomic mv -f. Regular files
+are always installed before symlinks so live upgrades of musl (/lib/ld-musl-*)
+or BusyBox never leave dangling dynamic linkers or trigger "Text file busy".
+
+
+[009] Removal, Traps & Installed Database
+________________________________________________________________________________
+
+* Database Metadata:
+  Each installed package stores /var/aster/installed/"pkg"/{version,manifest}
+  and, if [run] dependencies exist, /var/aster/installed/"pkg"/depends.
+  [build]-only dependencies are NOT written to depends.
+
+* Removal (apm "pkg" -r):
+  1. Enforces root privileges.
+  2. Scans /var/aster/installed/*/depends. If any installed package lists "pkg"
+     as a [run] dependency, removal is blocked.
+  3. Reads manifest line-by-line, removes files/symlinks and prunes empty
+     directories, then removes /var/aster/installed/"pkg".
+
+* Note on [POST_INSTALL] files:
+  Files or symlinks created directly under / inside [POST_INSTALL] happen after
+  commit_install and are therefore NOT tracked in manifest. Whenever possible,
+  create symlinks inside $PKG_DEST during [Z] so removal remains 100% clean.
+
+* Signal Traps:
+  INT and TERM signals trigger cleanup of /var/aster/apm/"pkg", temporary
+  /tmp/.apm-*-"pid" files, and incomplete DB entries without a version file.
+
+
+[010] Aster Packaging Conventions & Pitfalls
+________________________________________________________________________________
+
+1. Implicit Base Toolchain
+   Never list musl, llvm-clang or make etc. in [run] or [build]. They form the
+   implicit bootstrap substrate.
+
+2. Never Install into /usr/lib64
+   musl's dynamic linker and pkgconf only search /lib and /usr/lib. Always pass
+   --libdir=lib (Autotools/OpenSSL), -DCMAKE_INSTALL_LIBDIR=lib (CMake) or
+   prefix=/usr (Makefiles like zstd).
+
+3. BusyBox-First Rule & Multi-Call Symlink Trap
+   Do not package GNU tools (coreutils, sed, grep, bc, etc.) when BusyBox
+   applets suffice. Only package standalone replacements where BusyBox lacks
+   required flags (e.g. bash, GNU patch, wget with OpenSSL, xz --robot).
+   Never symlink a new tool name (such as gtar) to BusyBox—BusyBox inspects
+   argv[0] and aborts with "applet not found". Use an exec shell wrapper or
+   build the standalone package instead.
+
+4. BusyBox patch Limitations
+   When running on BusyBox patch prior to installing GNU patch, avoid GNU-only
+   flags like --dry-run or -t in custom hooks.
+
+5. Kernel & Non-Standard Installers
+   Tools that ignore DESTDIR (such as BusyBox CONFIG_PREFIX, OpenSSL
+   --libdir, or Linux kernel modules_install INSTALL_MOD_PATH + DEPMOD=true)
+   must explicitly target $PKG_DEST in [Z].
+
+[011] Packing rules
+________________________________________________________________________________
+
+this is the rules that everyone needs to follow when packing something
+
+SOURCES:
+
+aster linux is a bleeding edge distro so the version of the package
+should be always the latest and latest version is the priority number one
+when packing something.
+
+if possible the perfect cenario is to find a non-git release in .xz of the
+package
+
+if not possible use the git-release of the .xz
+if you dont find any .xz use .gz if you dont find .gz use whatever else
+DONT use .zip, .zip is the least prioritty if you dont find anything else
+than you can use .zip as the download.
+
+---
+
+ORDER AND SYNTAX
+
+the syntax of the tags that you need to use while packing something is
+
+[D]
+[H]
+[V]
+[P]
+[PRE_INSTALl]
+[Z]
+[POST_INSTALL]
+
+[run] (as many as needed or in one line if there is many deps)
+[build] (as many as needed or in one line if there is many deps)
+
+Use [PRE_INSTALL] and [POST_INSTALL] only if needed.
+
+the indentation should be none.
+digit the tags, in the start of the line one line per tag
+
+and deps [run] are always above [build] deps
+and should be one empty line between the [Z] or [POST_INSTALL]
+and [run] or [build] deps.
+
+---
+
+DEPS
+
+there are some implicit deps that are supposed that the ASTER linux
+always have
+
+llvm-clang
+make
+wget
+musl
+bash
+busybox
+patch
+cmake
+pkgconf
+
+if a package have few deps use
+[run] dep
+[run] dep
+[build] dep
+[build] dep
+[build] dep
+
+if a package have much deps use
+
+[run] dep, dep, dep, dep, dep
+[build] dep, dep, dep, dep, dep, dep
+
+---
+
+comments
+
+for comment if you need to add a comment to a tag use
+
+#D comment ( the [D] is just a exemple but it is valid for other tags)
+
+notice no []
+
+if you gonna do a comment do it
+without any capital letter or "." in the end
+
+---
+
+[Z]
+
+if you can use make or cmake, USE MAKE OR CMAKE.
+
+if the project let you use make instead of cmake, use make
+
+---
+
+version
+
+package versions should always be the latest release tarball.
+
+the [V] tag should always be the same thing that the latest release tarball
+
+exemple:
+
+if the latest release tarball uses
+
+package-3.02-20260819.tar.xz
+
+[V] should be 3.02-20260819
+
+---
+
+patchs
+
+patchs, don't hold youself in patchs, if patching this package have any benefit
+PATCH it.
+
+patchs should always be local in the same folder as the package
