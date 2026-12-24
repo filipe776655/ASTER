@@ -28,7 +28,8 @@
 * Philosophy & Design .................................................... [003]
 * Package Format ......................................................... [004]
 * Package Manager ........................................................ [005]
-* Further Reading ........................................................ [006]
+* Configuration via Environment .......................................... [006]
+* Further Reading ........................................................ [007]
 
 
 [001] Overview
@@ -94,7 +95,6 @@ Instead of splitting package metadata like crux linux or source mage linux
 each package in the repo is defined by a single declarative recipe
 ("pkg".apm) alongside any optional local patches or configs.
 
-
 [005] Package Manager
 ________________________________________________________________________________
 
@@ -121,7 +121,34 @@ Repository & Query operations:
 * apm "term" -s  Search repository recipes matching "term".
 * apm -h         Display usage information.
 
-[006] Further Reading
+[006] Configuration via Environment
+________________________________________________________________________________
+
+apm intentionally avoids configuration files (like /etc/apm.conf). This
+design choice prevents configuration fragmentation and ensures that the
+package manager behaves identically regardless of the system state.
+
+All configuration is handled through environment variables, which can be
+defined globally in shell profiles (.profile, /etc/profile) or passed
+ad-hoc during execution.
+
+Variables with no value defined default to the following:
+
+* CFLAGS            Compiler flags. Default: "-O2 -pipe".
+                    (Note: CXXFLAGS is automatically set to $CFLAGS).
+* APM_TREADS        Number of parallel compilation threads. Default: $(nproc).
+                    Forwarded to make -j and cmake parallel levels.
+
+To change configuration, simply export the desired variables exemple:
+
+    export CFLAGS="-O2 -march=native -pipe"
+    export APM_TREADS="2"
+
+When running with sudo, use the -E flag to preserve these variables:
+
+    sudo -E apm "pkg" -i
+
+[007] Further Reading
 ________________________________________________________________________________
 
 - @/install               - Step-by-step Stage 3 & chroot installation guide.
