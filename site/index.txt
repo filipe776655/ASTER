@@ -94,6 +94,7 @@ Instead of splitting package metadata like crux linux or source mage linux
 each package in the repo is defined by a single declarative recipe
 ("pkg".apm) alongside any optional local patches or configs.
 
+
 [005] Package Manager
 ________________________________________________________________________________
 
@@ -105,17 +106,20 @@ Features include SHA256 verification before extraction, isolated staging
 second via temporary rename), Ctrl+C signal traps that wipe partial builds,
 and recursive dependency resolution with circular-dependency detection.
 
-Usage: apm "pkg" [option]
+Usage: apm "pkg" [option]   OR   apm [option]
 
-* apm "pkg" -i   Download, compile and install
-* apm "pkg" -r   remove package
-* apm -l         List installed packages
-* apm -s         List repository recipes
-* apm -v         Show apm version
-* apm -h         Show help
+Package operations:
+* apm "pkg" -i   Download, verify, patch, build and install a package.
+* apm "pkg" -r   Remove an installed package cleanly via its manifest.
+* apm "pkg" -u   Check and upgrade a package if a newer version is available.
+* apm "pkg" -v   Print the package version (as defined in the recipe).
 
-Further reading: @/wiki/package-manager
-
+Repository & Query operations:
+* apm -l         List all installed packages.
+* apm "term" -l  Filter installed packages matching "term".
+* apm -s         List all available recipes in /var/aster/repo.
+* apm "term" -s  Search repository recipes matching "term".
+* apm -h         Display usage information.
 
 [006] Further Reading
 ________________________________________________________________________________
@@ -123,3 +127,4 @@ ________________________________________________________________________________
 - @/install               - Step-by-step Stage 3 & chroot installation guide.
 - @/wiki/package-system   - The .apm recipe specification in detail.
 - @/wiki/package-manager  - Internals of apm and dependency handling.
+- @/wiki/packing          - for more details and how to package stuff using apm.
