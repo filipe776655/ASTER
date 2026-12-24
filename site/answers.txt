@@ -12,6 +12,7 @@ This page aims to answer the most common questions asked about Aster Linux.
 * Why single-file .apm recipes? ........................................ [006]
 * Why keep apm minimal instead of adding a variety of features? ........ [007]
 * What about glibc binaries, Steam or proprietary software? ............ [008]
+* Why is [Z] the compile phase? ........................................ [009]
 
 
 [001] Why LLVM/Clang instead of GCC?
@@ -73,7 +74,7 @@ ________________________________________________________________________________
 Splitting a single package across five or six separate files creates needless
 friction. Constantly switching files just to edit or debug one package slows
 down maintenance and forces extra metadata. In Aster, the filename itself
-(.apm) defines the package name, and everything lives in one file.
+(<pkg>.apm) defines the package name, and everything lives in one file.
 
 Making recipes quick and pleasant to write is essential for keeping the
 repository healthy and growing fast.
@@ -100,3 +101,10 @@ linked against glibc will not run natively on the host without a compatibility
 layer or container (such as Flatpak). Aster Linux prioritizes clean,
 source-built software over binary compatibility with proprietary SHIT.
 WARNING, at this moment ASTER linux still does not have flatpak in its repo.
+
+
+[009] Why is [Z] the compile phase?
+________________________________________________________________________________
+
+Because the last letter of the alphabet is Z, and
+the last step before using a package on Aster Linux is compiling it.
