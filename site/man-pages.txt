@@ -1,0 +1,57 @@
+Manual Pages & Stripped Bloat
+________________________________________________________________________________
+
+Aster Linux intentionally strips offline manual pages, GNU info files, gtk-doc
+trees, foreign shell completions and unwanted editor plugins from installed
+packages.
+
+
+* Why Strip Offline Documentation? ...................................... [001]
+* Stripped Paths in apm ................................................. [002]
+
+
+[001] Why Strip Offline Documentation?
+________________________________________________________________________________
+
+Traditional distributions ship thousands of offline manual files across every
+package and force maintainers to package, patch and maintain extra viewing
+tools such as mandoc, groff and man-pages.
+
+In Aster Linux, offline manuals and auxiliary vendor files are considered bloat:
+
+* Build Friction - Many upstream packages depend on heavy build-time tools
+  (texinfo/makeinfo, pod2man, gtk-doc) solely to generate documentation.
+* Maintenance Overhead - Packaging and keeping mandoc and man-pages updated
+  adds maintenance work with little value on a modern desktop system.
+* Better Alternatives - Quick flag references belong in --help, while full
+  documentation belongs on the web and in upstream project docs.
+* Filesystem Hygiene - Packages like CMake, Git and others install plugins and
+  syntax files for editors (Emacs, Vim) and shells (Zsh, Fish) that the user
+  may not even have installed.
+* This also reduce the works of maintainers because there is less things to
+  package and update, and makes the system more clean of bloat because
+  man-pages can take some megabytes plus the bloat and compile time of
+  mandoc groff gtk-doc etc.
+
+
+[002] Stripped Paths in apm
+________________________________________________________________________________
+
+During commit_install(), apm automatically purges the following directory trees
+from the staging root ($PKG_DEST) before generating the package manifest:
+
+    Documentation & Manuals:
+    * /usr/share/man       * /usr/man       * /usr/local/share/man
+    * /usr/share/doc       * /usr/doc       * /usr/local/share/doc
+    * /usr/share/info      * /usr/info      * /usr/local/share/info
+    * /usr/share/gtk-doc   * /usr/share/help
+
+    Foreign Editor & Shell Files:
+    * /usr/share/emacs
+    * /usr/share/vim/vimfiles
+    * /usr/share/zsh
+    * /usr/share/fish
+    * /usr/share/bash-completion
+
+Recipes do not need per-package workarounds to stop documentation and editor
+plugins from entering the filesystem—apm guarantees a clean system globally.
