@@ -1,580 +1,232 @@
-Kiss Linux Installation Guide
+Installation
 ________________________________________________________________________________
 
-This guide details how to install KISS by utilizing the live CD/USB of another
-Linux distribution. Your choice should contain partition and filesystem tools
-as well as tar and xz.
-
-but the officially supported distros are the same that yocto support so you can check·
-https://docs.yoctoproject.org/ref-manual/system-requirements.html#supported-linux-distributions
-
-but i do recommend debian, so to donwload debian go to https://www.debian.org/distrib/
-
-+------------------------------------------------------------------------------+
-|                                                                              |
-|                                                                              |
-|                                                                              |
-| To begin, boot the chosen live environment, login as root, connect to the    |
-| internet and setup your disks, partitions and filesystems. The disks should  |
-| then be mounted to /mnt. Also have an fstab file ready.                      |
-|                                                                              |
-| Later on in the guide, you will configure the Linux kernel. Research your    |
-| hardware and make note of needed features, drivers or firmware.              |
-|                                                                              |
-+------------------------------------------------------------------------------+
+Aster Linux intentionally does not distribute an official Live ISO. You may
+bootstrap and install the system from any amd64 Linux host you already prefer.
 
 
-[000] Index
+* Requirements ........................................................... [001]
+* Partitioning & Filesystems ............................................. [002]
+* Extracting Stage 3 & Entering Chroot ................................... [003]
+* Bootstrapping Packages with apm ........................................ [004]
+* Configuring Init & fstab ............................................... [005]
+* Configuring /boot & Limine ............................................. [006]
+* Finishing Up & Rebooting ............................................... [007]
+
+
+[001] Requirements
 ________________________________________________________________________________
 
-* Install KISS ........................................................... [001]
-  * Download The Installation Tarball .................................... [002]
-  * Verify Checksums ..................................................... [003]
-  * Verify Signature ..................................................... [004]
-  * Unpack The Tarball ................................................... [005]
-  * Enter The Chroot ..................................................... [006]
+you need a internet connection to bootstrap it.
+You can in teory boostrap Aster linux from almost any linux host
+BUT Aster Linux ONLY officially supports the following bootstrap environments:
 
-* Setup Official Repositories ............................................ [007]
-  * Obtain The Official Repositories ..................................... [008]
-  * Set KISS_PATH ........................................................ [009]
-  * Enable Signature Verification ........................................ [010]
-    * Build And Install GPG .............................................. [011]
-    * Import (Dylan-Araps') Key .......................................... [012]
-    * Enable Signature Verification ...................................... [013]
+Debian 13
 
-* Rebuild The System ..................................................... [014]
-  * Modify Compiler Flags (Optional) ..................................... [015]
-  * Update All Base Packages To The Latest Version ....................... [016]
-  * Rebuild All Packages ................................................. [017]
+AlmaLinux 8.10
 
-* The Kernel ............................................................. [018]
-  * Download The Kernel Sources .......................................... [019]
-  * Download Firmware Blobs (If Required) ................................ [020]
-  * Configure The Kernel ................................................. [021]
-  * Install Required Packages ............................................ [022]
-    * perl ................................................................[023]
-    * libelf ..............................................................[024]
-  * Build The Kernel ..................................................... [025]
-  * Install The Kernel ................................................... [026]
-    * Install Kernel Modules ............................................. [027]
-    * Install Kernel Image ............................................... [028]
-
-* Install Required Packages .............................................. [029]
-  * Install init Scripts ................................................. [030]
-  * The Bootloader ....................................................... [031]
-  * Filesystem Utilities ................................................. [032]
-  * WiFi (Optional) ...................................................... [033]
-  * Dynamic IP Addressing (Optional) ..................................... [034]
-
-* Post Installation ...................................................... [035]
-  * Change The root Password ............................................. [036]
-  * Add A Normal User .................................................... [037]
-  * Install Graphical Session (Wayland) (Optional) ....................... [038]
-
-* Further Reading ........................................................ [039]
-
-
-[001] Install KISS
+[002] Partitioning & Filesystems
 ________________________________________________________________________________
 
-This step involves downloading a tarball and extracting it to /mnt. Begin by
-declaring three variables.
+Limine does not support ext2, ext3 or ext4 filesystems for reading its config,
+stage3 file or kernel image. It requires a FAT12/FAT16/FAT32 (or ISO9660) boot
+partition, even when booting in legacy BIOS mode.
 
-+------------------------------------------------------------------------------+
-|                                                                              |
-|  $ ver=2021.7-9                                                              |
-|  $ url=https://github.com/kisslinux/repo/releases/download/$ver              |
-|  $ file=kiss-chroot-$ver.tar.xz                                              |
-|                                                                              |
-+------------------------------------------------------------------------------+
+Create two partitions on your target disk ("disk"):
 
+1. Boot partition ("boot-part"): 128 MiB or larger, FAT32, boot flag enabled.
+2. Root partition ("root-part"): remaining space, ext4.
 
---[002] Download The Installation Tarball --------------------------------------
+Example using parted (replace "disk" with your drive, e.g. /dev/sda):
 
-  This tarball contains the base system minus the bootloader and kernel. Just
-  enough for the system to rebuild itself and in addition, build any other
-  required packages.
+    parted -s "disk" mklabel msdos
+    parted -s "disk" mkpart primary fat32 1MiB 129MiB
+    parted -s "disk" set 1 boot on
+    parted -s "disk" mkpart primary ext4 129MiB 100%
 
-  The following packages are included: baselayout binutils bison busybox bzip2
-  curl flex gcc git kiss linux-headers m4 make musl openssl pigz xz zlib
+Format both partitions:
 
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |  $ curl -fLO "$url/$file"                                                  |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
+    mkfs.vfat -F 32 "boot-part"
+    mkfs.ext4 -F "root-part"
 
+Mount the root partition, explicitly create /boot, and mount the boot partition:
 
---[003] Verify Checksums (Recommended) -----------------------------------------
-
-  This step verifies that the file downloaded matches the file hosted remotely.
-  If this step fails, try downloading the file again. If the issue persists,
-  get in touch @/contact
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |  $ curl -fLO "$url/$file.sha256"                                           |
-  |  $ sha256sum -c &lt; "$file.sha256"                                           |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
+    mkdir -p /mnt/aster
+    mount "root-part" /mnt/aster
+    mkdir -p /mnt/aster/boot
+    mount "boot-part" /mnt/aster/boot
 
 
---[004] Verify Signature (Recommended) ----------------------------------------
-
-  This step verifies that the release was signed by its creator, Dylan Araps.
-  If the live OS of your choice does not include GPG, this step can also be
-  done on another machine (using the same files).
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |   $ curl -fLO "$url/$file.asc"                                             |
-  |   $ gpg --keyserver keyserver.ubuntu.com --recv-key 13295DAC2CF13B5C       |
-  |   $ gpg --verify "$file.asc"                                               |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
-
-
---[005] Unpack The Tarball -----------------------------------------------------
-
-  This step installs the base system.
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |   $ cd /mnt                                                                |
-  |   $ tar xvf "$OLDPWD/$file"                                                |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
-
-
---[006] Enter The Chroot -------------------------------------------------------
-
-  This is a simple script to change root to /mnt and setup the environment.
-  The script handles mounting pseudo filesystems (/proc, /dev, /sys, etc),
-  enabling network inside the chroot and cleaning everything up upon exit.
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |   $ /mnt/bin/kiss-chroot /mnt                                              |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
-
-  Welcome to KISS Linux.
-
-
-[007] Setup Official Repositories
+[003] Extracting Stage 3 & Entering Chroot
 ________________________________________________________________________________
 
-The base system contains no repositories. To continue the installation, the
-official repositories must be enabled.
+1. Extract the Stage 3 tarball preserving ownership and permissions:
 
-The official repositories are designed to be small and understandable. Instead
-of attempting to package the world they act as an extensible base which users
-can build upon to suit their needs. They provide everything up to and including
-a modern web browser and media player. For a list of all packages see #/#300
+    tar -xpf "stage3-tarball.tar.xz" -C /mnt/aster
 
-Read the #/wiki/KISS_PATH page before continuing with the guide.
+2. Install apm and copy the Aster recipe repository:
 
+    cp apm /mnt/aster/usr/bin/apm
+    chmod +x /mnt/aster/usr/bin/apm
+    mkdir -p /mnt/aster/var/aster/repo
+    cp -r repo/* /mnt/aster/var/aster/repo/
 
---[008] Obtain The Official Repositories ---------------------------------------
+3. Configure DNS explicitly (avoiding host stub resolvers such as 127.0.0.53):
 
-  Clone the repositories to the directory of your choosing. It is entirely up
-  to you where they reside though the distribution recommends it be somewhere
-  writable by your user.
+    echo "nameserver 1.1.1.1" > /mnt/aster/etc/resolv.conf
 
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |  $ git clone https://github.com/kisslinux/repo                             |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
+4. Ensure minimal static device nodes exist (needed before rcS mounts devtmpfs):
 
+    mkdir -p /mnt/aster/dev /mnt/aster/proc /mnt/aster/sys
+    mknod -m 600 /mnt/aster/dev/console c 5 1
+    mknod -m 666 /mnt/aster/dev/null c 1 3
 
---[009] Set KISS_PATH ----------------------------------------------------------
+5. Mount pseudo-filesystems and enter the chroot:
 
-  Contained inside 'repo' are four KISS repositories (core, extra, testing and
-  wayland). The absolute paths to these four repositories are the values given
-  to KISS_PATH. Set your KISS_PATH and enable 'core' and 'extra'. If a graphical
-  environment is required, enable 'wayland'.
+    mount --bind /dev /mnt/aster/dev
+    mount --bind /dev/pts /mnt/aster/dev/pts
+    mount -t proc proc /mnt/aster/proc
+    mount -t sysfs sysfs /mnt/aster/sys
 
-  Refer to the #/wiki/KISS_PATH page for more information.
+    chroot /mnt/aster /usr/bin/env -i HOME=/root TERM="$TERM" \
+        PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/bash
 
 
---[010] Enable Signature Verification (Recommended) ----------------------------
-
-  Repository signing ensures that all updates have been signed by (Dylan Araps)
-  and further prevents any unsigned updates from reaching your system. In KISS
-  this uses a feature built into git (merge.verifySignatures).
-
-
-----[011] Build And Install GPG ------------------------------------------------
-
-    This is how packages are built. The 'build' action takes a list of packages,
-    resolves dependencies and builds them. When complete the package manager
-    will save the package to its cache and prompt for installation.
-
-    Packages in the cache can be installed at any time via 'kiss install'.
-    This action also accepts tarballs as input.
-
-    +--------------------------------------------------------------------------+
-    |                                                                          |
-    |  $ kiss build gnupg1                                                     |
-    |                                                                          |
-    +--------------------------------------------------------------------------+
-
-
-----[012] Import (Dylan Araps') Key --------------------------------------------
-
-    +--------------------------------------------------------------------------+
-    |                                                                          |
-    |  $ gpg --keyserver keyserver.ubuntu.com --recv-key 13295DAC2CF13B5C      |
-    |  $ echo trusted-key 0x13295DAC2CF13B5C &gt;&gt;/root/.gnupg/gpg.conf           |
-    |                                                                          |
-    +--------------------------------------------------------------------------+
-
-
-----[013] Enable Signature Verification ----------------------------------------
-
-    +--------------------------------------------------------------------------+
-    |                                                                          |
-    |  $ cd /path/to/repo # (where kisslinux/repo was cloned)                  |
-    |  $ git config merge.verifySignatures true                                |
-    |                                                                          |
-    +--------------------------------------------------------------------------+
-
-
-[014] Rebuild The System
+[004] Bootstrapping Packages with apm
 ________________________________________________________________________________
 
-The system must now be rebuilt to update its software, apply optimizations and
-install documentation.
+Optional build settings are controlled strictly through environment variables
+(there is no /etc/apm.conf file). If unset, apm uses as defaults:
 
-If a package fails to build, open an issue at $/kisslinux/repo
+    export CFLAGS="-O2 -pipe"
+    export APM_TREADS="$(nproc)"
 
+you can before installing any package set this value to whatever you want.
+Note: CXXFLAGS always inherits CFLAGS automatically.
 
---[015] Modify Compiler Flags (Optional) ---------------------------------------
+Build and take ownership of the core bootstrap packages (missing dependencies
+declared via [run] and [build] are pulled in automatically):
 
-  * To play it safe use -O2 or -Os instead of -O3.
+    wget
+    patch
+    busybox
+    cmake
+    llvm-clang
+    linux
+    pkgconf
+    limine
+    musl
+    git
 
-  * If memory is low, omit -pipe. This option speeds up compilation but may use
-    more memory.
+You can verify installed packages at any time with:
 
-  * If the intention is to transfer packages between machines, omit
-    -march=native. This option tells the compiler to use optimizations unique to
-    the processor's architecture.
-
-  * The `-jX` option should match the number of CPU threads available. This can
-    be omitted, however builds will then be limited to a single thread.
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  | CFLAGS/CXXFLAGS                                                            |
-  |                                                                            |
-  |  # NOTE: The 'O' in '-O3' is the letter O and NOT 0 (ZERO).                |
-  |  $ export CFLAGS="-O3 -pipe -march=native"                                 |
-  |  $ export CXXFLAGS="$CFLAGS"                                               |
-  |                                                                            |
-  | MAKEFLAGS                                                                  |
-  |                                                                            |
-  |  # NOTE: '4' should be changed to match the number of threads.             |
-  |  #       This value can be found by running 'nproc'.                       |
-  |  $ export MAKEFLAGS="-j4"                                                  |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
+    apm -l
 
 
---[016] Update All Base Packages To The Latest Version -------------------------
-
-  This is how updates are performed. This command uses git to pull down changes
-  from all enabled repositories and will then optionally handle the upgrade
-  process.
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |  $ kiss update                                                             |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
-
-
---[017] Rebuild All Packages ---------------------------------------------------
-
-  Simply 'cd' to the installed packages database and use a glob to grab the name
-  of every installed package. This glob is then passed to the package manager as
-  a list of packages to build.
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |  $ cd /var/db/kiss/installed && kiss build *                               |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
-
-
-[018] The Kernel
+[005] Configuring Init & fstab
 ________________________________________________________________________________
 
-This step involves configuring and building your own Linux kernel. The Linux
-kernel is not managed by the distribution and is instead the user's sole
-responsibility.
+1. Create /etc/inittab for BusyBox init:
+
+    cat << 'EOF' > /etc/inittab
+    ::sysinit:/etc/init.d/rcS
+    tty1::respawn:/sbin/getty 38400 tty1
+    tty2::respawn:/sbin/getty 38400 tty2
+    ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100
+    ::ctrlaltdel:/sbin/reboot
+    ::shutdown:/bin/umount -a -r
+    EOF
+
+2. Create /etc/init.d/rcS and mark it executable:
+
+    mkdir -p /etc/init.d
+    cat << 'EOF' > /etc/init.d/rcS
+    #!/bin/sh
+
+    mount -t proc proc /proc
+    mount -t sysfs sysfs /sys
+    mount -t devtmpfs devtmpfs /dev
+    mkdir -p /dev/pts
+    mount -t devpts devpts /dev/pts
+    mount -o remount,rw /
+
+    echo /sbin/mdev > /proc/sys/kernel/hotplug
+    mdev -s
+
+    hostname aster
+    EOF
+    chmod +x /etc/init.d/rcS
+
+3. Create /etc/fstab (replace "root-part" and "boot-part" with the device
+   names as seen after boot, e.g. /dev/sda2 and /dev/sda1 on SATA, or
+   /dev/vda2 and /dev/vda1 under QEMU VirtIO):
+
+    cat << 'EOF' > /etc/fstab
+    "root-part"   /          ext4      defaults,noatime  0 1
+    "boot-part"   /boot      vfat      defaults          0 2
+    proc          /proc      proc      defaults          0 0
+    sysfs         /sys       sysfs     defaults          0 0
+    devtmpfs      /dev       devtmpfs  defaults          0 0
+    devpts        /dev/pts   devpts    defaults          0 0
+    EOF
+
+4. Set a password for root:
+
+    passwd root
 
 
---[019] Download The Kernel Sources --------------------------------------------
-
-  Download the kernel sources of your choosing. Official kernel releases can
-  be found at kernel.org and linux-libre can be found at linux-libre.fsfla.org.
-  There are many other kernels, see https://wiki.archlinux.org/title/kernel
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |  $ curl -fLO KERNEL_SOURCE                                                 |
-  |  $ tar xvf KERNEL_SOURCE                                                   |
-  |  $ cd linux-*                                                              |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
-
-
---[020] Download Firmware Blobs (If Required) ----------------------------------
-
-  If your hardware requires the use of firmware, download the latest tarball
-  snapshot from the link below and copy the required firmware (including
-  hierarchy) to /usr/lib/firmware.
-
-  https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  | Download and extract the firmware.                                         |
-  |                                                                            |
-  |  $ curl -fLO FIRMWARE_SOURCE.tar.gz                                        |
-  |  $ tar xvf FIRMWARE_SOURCE.tar.gz                                          |
-  |                                                                            |
-  | Copy the required firmware to '/usr/lib/firmware'.                         |
-  |                                                                            |
-  |  $ mkdir -p /usr/lib/firmware                                              |
-  |  $ cp -R ./path/to/driver /usr/lib/firmware                                |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
-
-
---[021] Configure The Kernel ---------------------------------------------------
-
-  Keep in mind that the distribution does not provide an initramfs nor does this
-  guide include how to use one. Those requiring an initramfs should look into
-  $/illiliti/tinyramfs
-
-  Thus (without an initramfs), your kernel must be able to locate and mount the
-  root filesystem without the use of modules. In other words, these drivers
-  should be "baked in" (=y) (not =m).
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  | Generate a default config with most drivers built into the kernel.         |
-  |                                                                            |
-  |  $ make defconfig                                                          |
-  |                                                                            |
-  |                                                                            |
-  | Open an interactive menu to edit the generated .config.                    |
-  |                                                                            |
-  |  $ kiss b ncurses                                                          |
-  |  $ make menuconfig                                                         |
-  |                                                                            |
-  |                                                                            |
-  | Store the generated configuration for later use.                           |
-  |                                                                            |
-  |  $ cp .config /path/to/somewhere                                           |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
-
-  Ensure that CONFIG_IKHEADERS is set to =n as it being enabled will result in
-  build failures due to busybox incompatibility. It is also recommended that
-  CONFIG_IKCONFIG and CONFIG_IKCONFIG_PROC be set to =y. This causes the kernel
-  to store its config and make it accessible at runtime via /proc/config.gz
-
-
---[022] Install Required Packages ----------------------------------------------
-
-  Depending on how your kernel is configured, some additional software may be
-  required. Your options are to either install the dependencies or figure out
-  and disable the options pulling them in.
-
-
-----[023] perl -----------------------------------------------------------------
-
-    +--------------------------------------------------------------------------+
-    |                                                                          |
-    |  $ kiss b perl                                                           |
-    |                                                                          |
-    |                                                                          |
-    |  Perl can otherwise be avoided by applying this patch (by $/E5ten).      |
-    |                                                                          |
-    |  $ patch -p1 &lt; /usr/share/doc/kiss/wiki/kernel/no-perl.patch             |
-    |                                                                          |
-    +--------------------------------------------------------------------------+
-
-
-----[024] libelf ---------------------------------------------------------------
-
-    +--------------------------------------------------------------------------+
-    |                                                                          |
-    |  $ kiss b libelf                                                         |
-    |                                                                          |
-    |                                                                          |
-    |  The following fix may also need to be applied.                          |
-    |                                                                          |
-    |  $ sed '/&lt;stdlib.h&gt;/a #include &lt;linux/stddef.h&gt;' \                       |
-    |        tools/objtool/arch/x86/decode.c &gt; _                               |
-    |  $ mv -f _ tools/objtool/arch/x86/decode.c                               |
-    |                                                                          |
-    +--------------------------------------------------------------------------+
-
-
---[025] Build The Kernel -------------------------------------------------------
-
-  This may take a while to complete. The compilation time depends on your
-  hardware and kernel configuration. The smaller the .config the less time
-  will be needed to build the kernel.
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |   $ make                                                                   |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
-
-
---[026] Install The Kernel -----------------------------------------------------
-
-
-----[027] Install Kernel Modules -----------------------------------------------
-
-    If the kernel is configured without module support this step can be skipped.
-    Modules are installed to /usr/lib/modules.
-
-    +--------------------------------------------------------------------------+
-    |                                                                          |
-    |  $ make INSTALL_MOD_STRIP=1 modules_install                              |
-    |                                                                          |
-    +--------------------------------------------------------------------------+
-
-
-----[028] Install Kernel Image -------------------------------------------------
-
-    The kernel is installed to /boot. A LILO error may appear, this is normal.
-
-    +--------------------------------------------------------------------------+
-    |                                                                          |
-    | $ make install                                                           |
-    |                                                                          |
-    +--------------------------------------------------------------------------+
-
-    Rename the kernel/System.map (vmlinuz to vmlinuz-VERSION).
-
-    +--------------------------------------------------------------------------+
-    |                                                                          |
-    | $ mv /boot/vmlinuz    /boot/vmlinuz-VERSION                              |
-    | $ mv /boot/System.map /boot/System.map-VERSION                           |
-    |                                                                          |
-    +--------------------------------------------------------------------------+
-
-
-[029] Install Required Packages
+[006] Configuring /boot & Limine
 ________________________________________________________________________________
 
-The software below is required unless stated otherwise. Also, all package
-manager actions have a single letter alias (build == b), these aliases will
-be used from here on. Information about packages can be found here @/wiki
+The limine recipe installs bootloader files into /usr/share/limine and does
+not modify /boot automatically.
+
+1. Ensure /boot exists (if it was not already created and mounted):
+
+    mkdir -p /boot
+
+2. Copy the Stage 3 BIOS file into /boot:
+
+    cp /usr/share/limine/limine-bios.sys /boot/limine-bios.sys
+
+3. Create /boot/limine.conf (note: because /boot is a separate FAT32
+   partition, paths inside boot(): are relative to that partition root):
+
+    cat << 'EOF' > /boot/limine.conf
+    timeout: 3
+
+    /Aster Linux
+        protocol: linux
+        path: boot():/vmlinuz
+        cmdline: root="root-part" rw rootwait console=tty0 console=ttyS0,115200
+    EOF
+
+4. Install Limine onto the target disk MBR:
+
+    limine bios-install "disk"
+
+Important: limine-bios.sys in /boot MUST come from the exact same limine build
+that runs "limine bios-install". Different compilers or builds produce a
+different binary size and cause "limine-bios.sys size incorrect" at boot. If
+you run limine bios-install from the host machine, copy the host's matching
+limine-bios.sys into /mnt/aster/boot/limine-bios.sys first.
 
 
---[030] Install init Scripts ---------------------------------------------------
-
-  The default init is busybox init (though nothing ties you to it). The below
-  commands install the portable initialization framework usable by all inits.
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |  $ kiss b baseinit                                                         |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
-
-
---[031] The Bootloader ---------------------------------------------------------
-
-  The distribution currently provides two boot methods. Grub or EFISTUB. If
-  using BIOS, choose grub. If using EFI, choose grub or EFISTUB.
-
-  * Grub    @/wiki/pkg/grub
-  * EFISTUB @/wiki/pkg/efibootmgr
-
-
---[032] Filesystem Utilities ---------------------------------------------------
-
-  NOTE: Open an issue at $/kisslinux/repo for additional filesystem support.
-
-   * EXT(234) @/wiki/pkg/e2fsprogs
-   * (V)FAT   @/wiki/pkg/dosfstools
-
-
---[033] WiFi (Optional) --------------------------------------------------------
-
-   * @/wiki/pkg/wpa_supplicant
-   * @/wiki/pkg/eiwd
-
-
---[034] Dynamic IP Addressing (Optional) ---------------------------------------
-
-   * @/wiki/pkg/dhcpcd
-
-
-[035] Post Installation
+[007] Finishing Up & Rebooting
 ________________________________________________________________________________
 
-The installation is complete and the system should now be capable of booting
-itself. If the system fails to boot, check your kernel configuration and ensure
-that the kernel can locate and mount the root filesystem.
+Exit the chroot, unmount everything cleanly, and reboot into your new system:
 
-Users are encouraged to package things for themselves. If the default software
-offerings (listed below) are of no interest, package things that are.
+    exit
+    umount /mnt/aster/dev/pts
+    umount /mnt/aster/dev
+    umount /mnt/aster/proc
+    umount /mnt/aster/sys
+    umount /mnt/aster/boot
+    umount /mnt/aster
 
+When testing under QEMU with VirtIO (-drive format=raw,file=aster.img,if=virtio),
+make sure /etc/fstab and /boot/limine.conf reference /dev/vda2 and /dev/vda1:
 
---[036] Change The root Password -----------------------------------------------
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |  $ passwd root                                                             |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
-
-
---[037] Add A Normal User ------------------------------------------------------
-
-  +----------------------------------------------------------------------------+
-  |                                                                            |
-  |  $ adduser USERNAME                                                        |
-  |                                                                            |
-  +----------------------------------------------------------------------------+
-
-
---[038] Install Graphical Session (Wayland) (Optional) -------------------------
-
-  Refer to the documentation for each package.
-
-    * Wayland Compositor   @/wiki/pkg/sway
-    * Terminal Emulator    @/wiki/pkg/foot
-    * Web Browser          @/wiki/pkg/firefox
-    * Media Player         @/wiki/pkg/mpv
-    * Desktop Background   @/wiki/pkg/wbg
-    * Color Temperature    @/wiki/pkg/wlsunset
-    * Clipboard Management @/wiki/pkg/wl-clipboard
-    * Screenshots          @/wiki/pkg/grim
-    * Region Selection     @/wiki/pkg/slurp
-
-
-[039] Further Reading
-________________________________________________________________________________
-
-Refer to the Wiki for more information. @/wiki
-
-* @/wiki/package-manager
-* @/wiki/package-system
-* @/wiki/device-management
-* @/wiki/service-management
-* @/wiki/hostname
-
-If you have any questions, get in touch @/contact
-
+    qemu-system-x86_64 -machine q35 -m 2G -enable-kvm \
+        -drive format=raw,file=aster.img,if=virtio -nographic
